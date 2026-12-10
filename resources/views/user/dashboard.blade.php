@@ -17,18 +17,24 @@
     $recentTransactions = collect()
         ->merge($withdrawals ?? collect())
         ->merge($deposits ?? collect())
+        ->merge(($t_history ?? collect())->where('type', 'Fund Transfer'))
         ->sortByDesc('created_at')
         ->take(5)
         ->map(function ($item) {
-            $isCredit = isset($item->type) 
-                ? $item->type == 'Credit' 
-                : (isset($item->transaction_type) ? $item->transaction_type == 'deposit' : true);
+            $isTransfer = isset($item->plan) && ($item->type ?? null) === 'Fund Transfer';
+            $isCredit = $isTransfer
+                ? str_starts_with((string) $item->plan, 'Received from')
+                : (isset($item->type)
+                    ? $item->type == 'Credit'
+                    : (isset($item->transaction_type) ? $item->transaction_type == 'deposit' : true));
             return (object)[
                 'id' => $item->id . ($item->txn_id ?? ''),
                 'type' => $isCredit ? 'credit' : 'debit',
                 'icon_fa' => $isCredit ? 'fa-solid fa-arrow-down-left' : 'fa-solid fa-arrow-up-right',
-                'name' => $item->description 
-                    ?? ($item->payment_method ?? ($item->type ?? 'Transaction')),
+                'name' => $isTransfer
+                    ? $item->plan
+                    : ($item->description
+                        ?? ($item->payment_method ?? ($item->type ?? 'Transaction'))),
                 'date' => \Carbon\Carbon::parse($item->created_at)->format('d M Y, H:i'),
                 'amount_formatted' => ($isCredit ? '+' : '-') 
                     . Auth::user()->s_curr 

@@ -133,10 +133,12 @@
                             <div class="text-xs text-gray-500 dark:text-gray-500">{{ \Carbon\Carbon::parse($transaction->created_at)->format('h:i A') }}</div>
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap text-right">
-                            <a href="{{ route('previewtransfer', ['id' => $transaction->id]) }}" class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 hover:bg-primary-200 dark:hover:bg-primary-800/50 transition-all duration-200">
+                            @if(empty($transaction->is_transfer))
+<a href="{{ route('previewtransfer', ['id' => $transaction->id]) }}" class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 hover:bg-primary-200 dark:hover:bg-primary-800/50 transition-all duration-200">
                                 <i class="fa-solid fa-receipt text-xs mr-1.5"></i>
                                 Receipt
                             </a>
+@endif
                         </td>
                     </tr>
                     @empty
@@ -262,10 +264,12 @@
                 </div>
                 
                 <div class="pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
-                    <a href="{{ route('previewtransfer', ['id' => $transaction->id]) }}" class="block w-full text-center px-3 py-2 bg-primary-100 dark:bg-primary-900/50 hover:bg-primary-200 dark:hover:bg-primary-800/50 rounded-xl text-xs font-medium text-primary-700 dark:text-primary-300 transition-all duration-200">
+                    @if(empty($transaction->is_transfer))
+<a href="{{ route('previewtransfer', ['id' => $transaction->id]) }}" class="block w-full text-center px-3 py-2 bg-primary-100 dark:bg-primary-900/50 hover:bg-primary-200 dark:hover:bg-primary-800/50 rounded-xl text-xs font-medium text-primary-700 dark:text-primary-300 transition-all duration-200">
                         <i class="fa-solid fa-receipt text-xs mr-1.5"></i>
                         View Receipt
                     </a>
+@endif
                 </div>
             </div>
         </div>

@@ -314,8 +314,38 @@ public function internationaltransfer()
     $withdrawals = $withdrawalsQuery->get();
     $deposits = $depositsQuery->get();
     
-    // Merge the collections and maintain the t_history for compatibility
-    $transactions = $withdrawals->concat($deposits);
+    // Include user-to-user transfers so they are visible in the history.
+    $transfers = Tp_Transaction::where('user', Auth::user()->id)
+        ->where('type', 'Fund Transfer')
+        ->when($search, function ($query) use ($search) {
+            $query->where('plan', 'like', "%{$search}%");
+        })
+        ->when($dateFrom, function ($query) use ($dateFrom) {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        })
+        ->when($dateTo, function ($query) use ($dateTo) {
+            $query->whereDate('created_at', '<=', $dateTo);
+        })
+        ->when($status && !in_array($status, ['Completed', 'Processed']), function ($query) {
+            $query->whereRaw('1 = 0');
+        })
+        ->get()
+        ->map(function ($transfer) {
+            $isCredit = str_starts_with((string) $transfer->plan, 'Received from');
+
+            return (object) [
+                'id' => 'trf-' . $transfer->id,
+                'txn_id' => 'TRF-' . str_pad($transfer->id, 6, '0', STR_PAD_LEFT),
+                'amount' => $transfer->amount,
+                'type' => $isCredit ? 'Credit' : 'Debit',
+                'status' => 'Completed',
+                'Description' => $transfer->plan,
+                'created_at' => $transfer->created_at,
+                'is_transfer' => true,
+            ];
+        });
+
+    $transactions = $withdrawals->concat($deposits)->concat($transfers);
     
     // Sort the merged collection
     if ($orderBy === 'asc') {
