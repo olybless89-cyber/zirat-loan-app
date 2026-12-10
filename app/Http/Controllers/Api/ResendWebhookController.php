@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessInboundEmail;
 use App\Models\MailMessage;
 use App\Models\MailSetting;
 use App\Models\MailWebhookEvent;
-use App\Services\Mail\InboundMailProcessor;
 use App\Services\Mail\ResendClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -14,7 +14,7 @@ use Throwable;
 
 class ResendWebhookController extends Controller
 {
-    public function handle(Request $request, InboundMailProcessor $processor)
+    public function handle(Request $request)
     {
         $payload = $request->getContent();
         $setting = MailSetting::first();
@@ -70,11 +70,10 @@ class ResendWebhookController extends Controller
         }
 
         try {
-            $processor->process($emailId, $event['data'] ?? []);
-            $record->processed_at = now();
-            $record->save();
+            ProcessInboundEmail::dispatchAfterResponse($emailId, $event['data'] ?? [], $record->id)
+                ->onConnection('sync');
         } catch (Throwable $e) {
-            Log::error('Resend inbound processing failed', ['email_id' => $emailId, 'error' => $e->getMessage()]);
+            Log::error('Resend inbound dispatch failed', ['email_id' => $emailId, 'error' => $e->getMessage()]);
             $record->delete();
 
             return response()->json(['error' => 'Processing failed'], 500);
