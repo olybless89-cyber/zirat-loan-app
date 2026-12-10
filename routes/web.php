@@ -16,6 +16,12 @@ use Laravel\Fortify\Http\Controllers\NewPasswordController;
 |
 */
 
+Route::get('/manifest.webmanifest', function () {
+    return response()->file(resource_path('manifest.webmanifest'), [
+        'Content-Type' => 'application/manifest+json',
+    ]);
+});
+
 require __DIR__ . '/home.php';
 require __DIR__ . '/admin.php';
 require __DIR__ . '/user.php';

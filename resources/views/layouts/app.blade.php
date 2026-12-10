@@ -11,7 +11,7 @@
     <title>{{ $settings->site_name }} | {{ $title }}</title>
     <link rel="icon" href="{{ asset('storage/app/public/' . $settings->favicon) }}" type="image/png" />
     @if (request()->is('admin/*'))
-        <link rel="manifest" href="{{ asset('manifest.json') }}">
+        <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
         <meta name="theme-color" content="#0b1f3a">
     @endif
 
