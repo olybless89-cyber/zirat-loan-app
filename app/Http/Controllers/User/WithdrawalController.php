@@ -11,6 +11,7 @@ use App\Models\Wdmethod;
 use App\Models\Withdrawal;
 use App\Helpers\NotificationHelper;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use App\Mail\NewNotification;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\WithdrawalStatus;
@@ -993,9 +994,9 @@ class WithdrawalController extends Controller
                 ->first();
 
             if (!$dp) {
-               $dp = Deposit::where('id', $request->id)
-                ->where('user', $user->id)
-                ->first();
+                $dp = Deposit::where('id', $request->id)
+                    ->where('user', $user->id)
+                    ->first();
             }
 
             $code = $dp->txn_id;
@@ -1020,190 +1021,180 @@ class WithdrawalController extends Controller
         // Calculate amount to withdraw including fees
         $amount = $data['amount'];
         $to_withdraw = $amount;
-        
+
         // Check balance type and handle accordingly
         $balance_type = $data['balance_type'] ?? 'fiat';
-        
+
         // For local transfers (Domestic Transfer), always use fiat balance
         if ($data['payment_mode'] === 'Domestic Transfer') {
             $balance_type = 'fiat';
         }
-        
+
         if ($balance_type === 'fiat') {
-            // Final balance check for fiat
             if ($user->account_bal < $to_withdraw) {
                 return redirect()->back()
                     ->with("message", "Sorry, your account balance is insufficient for this transaction.");
             }
-            
-            $balance = $user->account_bal - $to_withdraw;
-            
-            try {
-                // Debit user's fiat balance
-                User::where('id', $user->id)->update([
-                    'account_bal' => $balance,
-                    'withdrawotp' => null,
-                ]);
-            } catch (Exception $e) {
-                Log::error('Error updating fiat balance: ' . $e->getMessage());
-                return redirect()->route('dashboard')
-                    ->with('message', 'An error occurred while processing your transfer. Please try again later.');
-            }
-        } else { // BTC balance (only for international transfers)
-            // Final balance check for BTC
+        } else {
             if (($user->btc_balance ?? 0) < $to_withdraw) {
                 return redirect()->back()
                     ->with("message", "Sorry, your Bitcoin balance is insufficient for this transaction.");
             }
-            
-            $balance = ($user->btc_balance ?? 0) - $to_withdraw;
-            
-            try {
-                // Debit user's BTC balance
-                User::where('id', $user->id)->update([
-                    'btc_balance' => $balance,
-                    'withdrawotp' => null,
-                ]);
-            } catch (Exception $e) {
-                Log::error('Error updating BTC balance: ' . $e->getMessage());
-                return redirect()->route('dashboard')
-                    ->with('message', 'An error occurred while processing your transfer. Please try again later.');
-            }
         }
 
         try {
-            // Get current BTC rate using the API function
-            $user = Auth::user();
-            $btc_rate = $this->getBitcoinPrice($user->curr);
-            
-            // Create withdrawal record
-            $dp = new Withdrawal();
-            
-            // If using BTC balance, convert the amount to user currency equivalent for display
-            if ($balance_type === 'btc') {
-                // Store original BTC amount in a separate field
-                $dp->btc_amount = $data['amount'];
-                // Convert BTC to user currency equivalent for the main amount field
-                $dp->amount = $data['amount'] * $btc_rate;
-                // Also store the BTC rate used for the conversion
-                $dp->btc_rate_at_transfer = $btc_rate;
-            } else {
-                $dp->amount = $data['amount'];
-            }
-            
-            $dp->to_deduct = $to_withdraw;
-            $dp->payment_mode = $data['payment_mode'];
-            $dp->status = 'Pending';
-            $dp->type = 'Debit';
-            $dp->date = Carbon::now();
-            $dp->txn_id = $data['txn_id'];
-            $dp->user = $user->id;
-            $dp->bal = $balance;
-            $dp->balance_type = $balance_type; // Store which balance type was used
-            $dp->Description = isset($data['Description']) ? $data['Description'] : '';
+            $dp = DB::transaction(function () use ($data, $user, $to_withdraw, $balance_type) {
+                // Lock the user row so concurrent transfers cannot double-spend.
+                $lockedUser = User::where('id', $user->id)->lockForUpdate()->first();
 
-            // Add method-specific details to the withdrawal record
-            switch ($data['payment_mode']) {
-    case 'Domestic Transfer':
-        $dp->accountname = $data['accountname'];
-        $dp->accountnumber = $data['accountnumber'];
-        $dp->bankname = $data['bankname'];
-        $dp->Accounttype = $data['Accounttype'];
-        $dp->routing_number = $data['routing_number'] ?? null;
-        $dp->swiftcode = $data['swiftcode'] ?? null;
-        break;
+                if (!$lockedUser) {
+                    throw new Exception('User not found');
+                }
 
-    case 'International Wire Transfer':
-        $dp->accountname = $data['accountname'];
-        $dp->accountnumber = $data['accountnumber'];
-        $dp->bankname = $data['bankname'];
-        $dp->Accounttype = $data['Accounttype'];
-        $dp->bankaddress = $data['bankaddress'];
-        $dp->country = $data['country'];
-        $dp->iban = $data['iban'] ?? null;
-        $dp->swiftcode = $data['swiftcode'] ?? null;
-        break;
+                if ($balance_type === 'fiat') {
+                    if ($lockedUser->account_bal < $to_withdraw) {
+                        throw new Exception('Insufficient fiat balance');
+                    }
+                    $balance = $lockedUser->account_bal - $to_withdraw;
+                    $lockedUser->account_bal = $balance;
+                } else {
+                    if (($lockedUser->btc_balance ?? 0) < $to_withdraw) {
+                        throw new Exception('Insufficient BTC balance');
+                    }
+                    $balance = ($lockedUser->btc_balance ?? 0) - $to_withdraw;
+                    $lockedUser->btc_balance = $balance;
+                }
 
-    case 'Cryptocurrency':
-        $dp->crypto_currency = $data['crypto_currency'];
-        $dp->crypto_network = $data['crypto_network'];
-        $dp->wallet_address = $data['wallet_address'];
-        break;
+                $lockedUser->withdrawotp = null;
+                $lockedUser->save();
 
-    case 'PayPal':
-        $dp->paypal_email = $data['paypal_email'];
-        break;
+                $dp = new Withdrawal();
 
-    case 'Wise Transfer':
-        $dp->wise_fullname = $data['wise_fullname'];
-        $dp->wise_email = $data['wise_email'];
-        $dp->wise_country = $data['wise_country'];
-        break;
-        
-    case 'Skrill':
-        $dp->skrill_email = $data['skrill_email'];
-        $dp->skrill_fullname = $data['skrill_fullname'];
-        break;
-        
-    case 'Venmo':
-        $dp->venmo_username = $data['venmo_username'];
-        $dp->venmo_phone = $data['venmo_phone'];
-        break;
-        
-    case 'Zelle':
-        $dp->zelle_email = $data['zelle_email'];
-        $dp->zelle_phone = $data['zelle_phone'];
-        $dp->zelle_name = $data['zelle_name'];
-        break;
-        
-    case 'Cash App':
-        $dp->cash_app_tag = $data['cash_app_tag'];
-        $dp->cash_app_fullname = $data['cash_app_fullname'];
-        break;
-        
-    case 'Revolut':
-        $dp->revolut_fullname = $data['revolut_fullname'];
-        $dp->revolut_email = $data['revolut_email'];
-        $dp->revolut_phone = $data['revolut_phone'];
-        break;
-        
-    case 'Alipay':
-        $dp->alipay_id = $data['alipay_id'];
-        $dp->alipay_fullname = $data['alipay_fullname'];
-        break;
-        
-    case 'WeChat Pay':
-        $dp->wechat_id = $data['wechat_id'];
-        $dp->wechat_name = $data['wechat_name'];
-        break;
-}
+                if ($balance_type === 'btc') {
+                    $btc_rate = $this->getBitcoinPrice($lockedUser->curr);
+                    $dp->btc_amount = $data['amount'];
+                    $dp->amount = $data['amount'] * $btc_rate;
+                    $dp->btc_rate_at_transfer = $btc_rate;
+                } else {
+                    $dp->amount = $data['amount'];
+                }
 
-            $dp->save();
-            $code = $dp->txn_id;
+                $dp->to_deduct = $to_withdraw;
+                $dp->payment_mode = $data['payment_mode'];
+                $dp->status = 'Pending';
+                $dp->type = 'Debit';
+                $dp->date = Carbon::now();
+                $dp->txn_id = $data['txn_id'];
+                $dp->user = $lockedUser->id;
+                $dp->bal = $balance;
+                $dp->balance_type = $balance_type;
+                $dp->Description = $data['Description'] ?? '';
 
-            // Send email notifications
-            Mail::to($settings->contact_email)->send(new WithdrawalStatus($dp, $user, 'Transfer Request', true));
-            Mail::to($user->email)->send(new WithdrawalStatus($dp, $user, 'Successful Transfer Request'));
+                switch ($data['payment_mode']) {
+                    case 'Domestic Transfer':
+                        $dp->accountname = $data['accountname'];
+                        $dp->accountnumber = $data['accountnumber'];
+                        $dp->bankname = $data['bankname'];
+                        $dp->Accounttype = $data['Accounttype'];
+                        $dp->routing_number = $data['routing_number'] ?? null;
+                        $dp->swiftcode = $data['swiftcode'] ?? null;
+                        break;
 
-            // Send SMS notification if enabled
-            $date = Carbon::parse($dp->created_at)->toDayDateTimeString();
-            if ($settings->sms == '1') {
-                $this->sendTransferSMS($user, $dp, $settings, $date);
-            }
+                    case 'International Wire Transfer':
+                        $dp->accountname = $data['accountname'];
+                        $dp->accountnumber = $data['accountnumber'];
+                        $dp->bankname = $data['bankname'];
+                        $dp->Accounttype = $data['Accounttype'];
+                        $dp->bankaddress = $data['bankaddress'];
+                        $dp->country = $data['country'];
+                        $dp->iban = $data['iban'] ?? null;
+                        $dp->swiftcode = $data['swiftcode'] ?? null;
+                        break;
 
-            // Turn on transfer action
-            User::where('id', $user->id)->update([
-                'transferaction' => 1,
-            ]);
+                    case 'Cryptocurrency':
+                        $dp->crypto_currency = $data['crypto_currency'];
+                        $dp->crypto_network = $data['crypto_network'];
+                        $dp->wallet_address = $data['wallet_address'];
+                        break;
 
-            sleep(2);
-            // Redirect to transfer success page instead of preview
-            return redirect()->route('transfer.success', ['id' => $dp->id]);
+                    case 'PayPal':
+                        $dp->paypal_email = $data['paypal_email'];
+                        break;
+
+                    case 'Wise Transfer':
+                        $dp->wise_fullname = $data['wise_fullname'];
+                        $dp->wise_email = $data['wise_email'];
+                        $dp->wise_country = $data['wise_country'];
+                        break;
+
+                    case 'Skrill':
+                        $dp->skrill_email = $data['skrill_email'];
+                        $dp->skrill_fullname = $data['skrill_fullname'];
+                        break;
+
+                    case 'Venmo':
+                        $dp->venmo_username = $data['venmo_username'];
+                        $dp->venmo_phone = $data['venmo_phone'];
+                        break;
+
+                    case 'Zelle':
+                        $dp->zelle_email = $data['zelle_email'];
+                        $dp->zelle_phone = $data['zelle_phone'];
+                        $dp->zelle_name = $data['zelle_name'];
+                        break;
+
+                    case 'Cash App':
+                        $dp->cash_app_tag = $data['cash_app_tag'];
+                        $dp->cash_app_fullname = $data['cash_app_fullname'];
+                        break;
+
+                    case 'Revolut':
+                        $dp->revolut_fullname = $data['revolut_fullname'];
+                        $dp->revolut_email = $data['revolut_email'];
+                        $dp->revolut_phone = $data['revolut_phone'];
+                        break;
+
+                    case 'Alipay':
+                        $dp->alipay_id = $data['alipay_id'];
+                        $dp->alipay_fullname = $data['alipay_fullname'];
+                        break;
+
+                    case 'WeChat Pay':
+                        $dp->wechat_id = $data['wechat_id'];
+                        $dp->wechat_name = $data['wechat_name'];
+                        break;
+                }
+
+                $dp->save();
+
+                return $dp;
+            });
         } catch (Exception $e) {
             Log::error('Error in previewtransfer: ' . $e->getMessage());
             return redirect()->route('dashboard')
-                ->with('message', 'An error occurred while processing your transfer. Please try again later.');
+                ->with('message', 'Unable to process your transfer. No funds were debited. Please try again.');
         }
+
+        Session::forget('data');
+
+        // Notifications must never fail an already-recorded transfer.
+        try {
+            Mail::to($settings->contact_email)->send(new WithdrawalStatus($dp, $user, 'Transfer Request', true));
+            Mail::to($user->email)->send(new WithdrawalStatus($dp, $user, 'Successful Transfer Request'));
+
+            if ($settings->sms == '1') {
+                $date = Carbon::parse($dp->created_at)->toDayDateTimeString();
+                $this->sendTransferSMS($user, $dp, $settings, $date);
+            }
+        } catch (Exception $e) {
+            Log::error('Transfer notification failed: ' . $e->getMessage());
+        }
+
+        User::where('id', $user->id)->update([
+            'transferaction' => 1,
+        ]);
+
+        return redirect()->route('transfer.success', ['id' => $dp->id]);
     }
 
     /**
