@@ -16,7 +16,7 @@ class DepositObserver
         }
 
         try {
-            SendDepositInitiatedEmail::dispatchAfterResponse($deposit->id)->onConnection('sync');
+            SendDepositInitiatedEmail::dispatchAfterResponse($deposit->id);
         } catch (Throwable $e) {
             Log::error('Deposit notification dispatch failed: ' . $e->getMessage(), [
                 'deposit_id' => $deposit->id,

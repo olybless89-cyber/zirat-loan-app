@@ -70,8 +70,7 @@ class ResendWebhookController extends Controller
         }
 
         try {
-            ProcessInboundEmail::dispatchAfterResponse($emailId, $event['data'] ?? [], $record->id)
-                ->onConnection('sync');
+            ProcessInboundEmail::dispatchAfterResponse($emailId, $event['data'] ?? [], $record->id);
         } catch (Throwable $e) {
             Log::error('Resend inbound dispatch failed', ['email_id' => $emailId, 'error' => $e->getMessage()]);
             $record->delete();

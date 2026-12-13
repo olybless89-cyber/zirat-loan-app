@@ -96,7 +96,7 @@ class ManageDepositController extends Controller
         ]);
 
         //Send the approval email after the status is committed so it reads "Processed".
-        SendDepositInitiatedEmail::dispatchAfterResponse($deposit->id, 'processed')->onConnection('sync');
+        SendDepositInitiatedEmail::dispatchAfterResponse($deposit->id, 'processed');
 
         return redirect()->back()->with('success', 'Action Sucessful!');
     }

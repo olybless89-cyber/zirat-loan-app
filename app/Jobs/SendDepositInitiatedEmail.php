@@ -31,6 +31,7 @@ class SendDepositInitiatedEmail implements ShouldQueue
     {
         $this->depositId = $depositId;
         $this->stage = $stage;
+        $this->connection = 'sync';
     }
 
     public function handle(SystemMailer $mailer)

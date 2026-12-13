@@ -27,6 +27,7 @@ class ProcessInboundEmail implements ShouldQueue
         $this->emailId = $emailId;
         $this->eventData = $eventData;
         $this->webhookEventId = $webhookEventId;
+        $this->connection = 'sync';
     }
 
     public function handle(InboundMailProcessor $processor)
