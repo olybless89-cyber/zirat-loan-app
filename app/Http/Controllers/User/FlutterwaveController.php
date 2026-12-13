@@ -3,14 +3,12 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
-use App\Mail\DepositStatus;
 use App\Models\Deposit;
 use App\Models\Settings;
 use App\Models\Tp_Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Mail;
 use KingFlamez\Rave\Facades\Rave as Flutterwave;
 
 class FlutterwaveController extends Controller
@@ -130,9 +128,6 @@ class FlutterwaveController extends Controller
             ]);
         }
 
-        //send email notification
-        $subject = "Successful deposit!";
-        Mail::to($user->email)->send(new DepositStatus($dp, $user, $subject));
         return redirect()->route('deposits')->with('success', 'Payment Successful');
     }
 

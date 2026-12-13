@@ -11,11 +11,9 @@ use App\Models\Wdmethod;
 use App\Models\Tp_Transaction;
 use App\Helpers\NotificationHelper;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
-use App\Mail\DepositStatus;
 use Session;
 use Carbon\Carbon;
 use Twilio\Rest\Client;
@@ -238,9 +236,6 @@ class DepositController extends Controller
                 $this->processReferralBonus($user, $request->amount, $earnings, $settings);
             }
 
-            // Send confirmation email
-            $this->sendDepositEmail($dp, $user, 'Successful Deposit', false);
-
             // Delete session variables
             $request->session()->forget(['payment_mode', 'amount', 'intent']);
 
@@ -316,10 +311,6 @@ class DepositController extends Controller
 
             // Create notification for deposit
             $this->createDepositNotification($user, $request->amount, $request->paymethd_method, $settings);
-
-            // Send email notifications
-            $this->sendDepositEmail($dp, $user, 'Successful Deposit', true);
-            $this->sendDepositEmail($dp, $user, 'Successful Deposit', false);
 
             // Send SMS notification if enabled
             if ($settings->sms == '1') {
@@ -406,28 +397,6 @@ class DepositController extends Controller
         } catch (Exception $e) {
             Log::error('Error creating deposit notification: ' . $e->getMessage());
             // Continue execution even if notification fails
-        }
-    }
-
-    /**
-     * Send deposit confirmation email
-     *
-     * @param Deposit $deposit
-     * @param User $user
-     * @param string $subject
-     * @param bool $isAdmin
-     * @return void
-     */
-    private function sendDepositEmail($deposit, $user, $subject, $isAdmin)
-    {
-        try {
-            $settings = $this->getSettings();
-            $recipient = $isAdmin ? $settings->contact_email : $user->email;
-            
-            Mail::to($recipient)->send(new DepositStatus($deposit, $user, $subject, $isAdmin));
-        } catch (Exception $e) {
-            Log::error('Error sending deposit email: ' . $e->getMessage());
-            // Continue execution even if email sending fails
         }
     }
 

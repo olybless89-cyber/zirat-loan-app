@@ -7,7 +7,9 @@ use App\Events\RoiReceived;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
+use App\Models\Deposit;
 use App\Models\User;
+use App\Observers\DepositObserver;
 use App\Observers\UserObserver;
 
 class EventServiceProvider extends ServiceProvider
@@ -32,5 +34,6 @@ class EventServiceProvider extends ServiceProvider
     {
         //
         User::observe(UserObserver::class);
+        Deposit::observe(DepositObserver::class);
     }
 }

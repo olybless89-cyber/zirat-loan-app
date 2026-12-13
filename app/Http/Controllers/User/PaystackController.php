@@ -8,8 +8,6 @@ use App\Models\Settings;
 use App\Models\Deposit;
 use App\Models\Tp_Transaction;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Mail;
-use App\Mail\DepositStatus;
 use Unicodeveloper\Paystack\Facades\Paystack;
 
 class PaystackController extends Controller
@@ -94,10 +92,6 @@ class PaystackController extends Controller
             ]);
         }
 
-        //send email notification
-        $subject = "Successful deposit!";
-
-        Mail::bcc($user->email)->send(new DepositStatus($dp, $user, $subject));
         return redirect()->route('deposits')->with('success', 'Payment Successful');
     }
 

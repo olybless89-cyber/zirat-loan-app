@@ -2,14 +2,12 @@
 
 namespace App\Traits;
 
-use App\Mail\DepositStatus;
 use App\Models\BncTransaction;
 use App\Models\Deposit;
 use App\Models\Settings;
 use App\Models\SettingsCont;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 
 trait BinanceApi
 {
@@ -93,11 +91,6 @@ trait BinanceApi
                     $brecord->status = "PAID";
                     $brecord->save();
 
-                    //Send Email to admin regarding this deposit
-                    Mail::to($settings->contact_email)->send(new DepositStatus($dp, $user, 'Successful Deposit', true));
-
-                    //Send confirmation email to user regarding his deposit and it's successful.
-                    Mail::to($user->email)->send(new DepositStatus($dp, $user, 'Successful Deposit', false));
                 }
             }
         }

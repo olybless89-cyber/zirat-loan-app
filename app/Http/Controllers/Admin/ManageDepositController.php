@@ -6,11 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Settings;
 use App\Models\Deposit;
+use App\Jobs\SendDepositInitiatedEmail;
 use App\Models\Tp_Transaction;
-use App\Mail\DepositStatus;
 use App\Traits\PingServer;
 use App\Helpers\NotificationHelper;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 class ManageDepositController extends Controller
@@ -88,10 +87,6 @@ class ManageDepositController extends Controller
                 $parent=$user->id;
                 $this->getAncestors($array, $deposit_amount, $parent);
             }
-
-            //Send confirmation email to user regarding his deposit and it's successful.
-            Mail::to($user->email)->send(new DepositStatus($deposit, $user,'Your Deposit have been Confirmed', false));
-    
         }
 
         //update deposits
@@ -99,6 +94,10 @@ class ManageDepositController extends Controller
             ->update([
             'status' => 'Processed',
         ]);
+
+        //Send the approval email after the status is committed so it reads "Processed".
+        SendDepositInitiatedEmail::dispatchAfterResponse($deposit->id, 'processed')->onConnection('sync');
+
         return redirect()->back()->with('success', 'Action Sucessful!');
     }
 
