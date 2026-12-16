@@ -14,6 +14,7 @@ use App\Models\TermsPrivacy;
 use Illuminate\Support\Facades\DB;
 use App\Mail\NewNotification;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
 
 class HomePageController extends Controller
 {
@@ -285,7 +286,18 @@ $captcha = "$n1$n2$n3$n4$n5$n6";
         $message = substr(wordwrap($request['message'],70),0,350);
         $subject = "$request->subject, my email $request->email";
 
-        Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
+        try {
+            if (empty($settings->contact_email)) {
+                throw new \RuntimeException('No admin contact email configured');
+            }
+
+            Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
+        } catch (\Throwable $e) {
+            Log::error('Contact form mail failed: ' . $e->getMessage());
+
+            return redirect()->back()
+                ->with('error', 'Your message could not be sent right now. Please try again later.');
+        }
         return redirect()->back()
         ->with('success', ' Your message was sent successfully!');
     }
@@ -297,12 +309,18 @@ $captcha = "$n1$n2$n3$n4$n5$n6";
         $message = substr(wordwrap($request['message'],70),0,350);
         $subject = "$request->subject, my email $request->email";
 
-        Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
-        
-         if (Mail::failures()) {
-         return redirect()->back()
-        ->with('message', ' message was not sent! Please try again later');
-    }
+        try {
+            if (empty($settings->contact_email)) {
+                throw new \RuntimeException('No admin contact email configured');
+            }
+
+            Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
+        } catch (\Throwable $e) {
+            Log::error('Contact form mail failed: ' . $e->getMessage());
+
+            return redirect()->back()
+                ->with('message', ' message was not sent! Please try again later');
+        }
         return redirect()->back()
         ->with('success', ' Your message was sent successfully!');
     }

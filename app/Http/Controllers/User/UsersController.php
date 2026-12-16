@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use App\Mail\NewNotification;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
 use Session;
 class UsersController extends Controller
 {
@@ -41,8 +42,18 @@ class UsersController extends Controller
     $message = "$request->message";
     $subject = "Inquiry from $request->name with email $request->email";
 
+    try {
+      if (empty($settings->contact_email)) {
+        throw new \RuntimeException('No admin contact email configured');
+      }
 
-    Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
+      Mail::to($settings->contact_email)->send(new NewNotification($message, $subject, 'Admin'));
+    } catch (\Throwable $e) {
+      Log::error('Contact form mail failed: ' . $e->getMessage());
+
+      return redirect()->back()
+        ->with('error', 'Your message could not be sent right now. Please try again later.');
+    }
 
     return redirect()->back()
       ->with('success', ' Your message was sent successfully!');

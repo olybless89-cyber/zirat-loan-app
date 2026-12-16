@@ -131,32 +131,40 @@ class AppSettingsController extends Controller
 
     public function updatepreference(Request $request)
     {
+        $fields = [
+            'contact_email' => 'contact_email',
+            'currency' => 'currency',
+            's_currency' => 's_currency',
+            'weekend_trade' => 'weekend_trade',
+            'location' => 'location',
+            'trade_mode' => 'trade_mode',
+            'enable_verification' => 'enail_verify',
+            'google_translate' => 'googlet',
+            'enable_kyc' => 'enable_kyc',
+            'enable_kyc_registration' => 'enable_kyc_registration',
+            'captcha' => 'captcha',
+            'enable_with' => 'withdraw',
+            'enable_social_login' => 'social',
+            'enable_annoc' => 'annouc',
+            'redirect_url' => 'redirect_url',
+            'should_cancel_plan' => 'should_cancel_plan',
+        ];
 
-        if ($request->return_capital == 'true') {
-            $return_capital = true;
-        } else {
-            $return_capital = false;
+        // Only touch columns this form actually submits. It omits several settings,
+        // and writing them back as null wiped them on every save.
+        $data = [];
+        foreach ($fields as $column => $input) {
+            if ($request->has($input)) {
+                $data[$column] = $request->input($input);
+            }
         }
 
-        Settings::where('id', 1)->update([
-            'contact_email' => $request['contact_email'],
-            'currency' => $request['currency'],
-            's_currency' => $request['s_currency'],
-            'weekend_trade' => $request['weekend_trade'],
-            'location' => $request['location'],
-            'trade_mode' => $request['trade_mode'],
-            'enable_verification' => $request['enail_verify'],
-            'google_translate' => $request['googlet'],
-            'enable_kyc' => $request['enable_kyc'],
-            'enable_kyc_registration' => $request['enable_kyc_registration'],
-            'captcha' => $request['captcha'],
-            'enable_with' => $request['withdraw'],
-            'return_capital' => $return_capital,
-            'enable_social_login' => $request['social'],
-            'enable_annoc' => $request['annouc'],
-            'redirect_url' => $request->redirect_url,
-            'should_cancel_plan' => $request->should_cancel_plan,
-        ]);
+        if ($request->has('return_capital')) {
+            $data['return_capital'] = $request->input('return_capital') == 'true';
+        }
+
+        Settings::where('id', 1)->update($data);
+
         return response()->json(['status' => 200, 'success' => 'Settings Saved successfully']);
     }
 
