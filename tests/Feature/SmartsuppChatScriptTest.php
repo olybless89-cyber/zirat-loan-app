@@ -10,7 +10,7 @@ class SmartsuppChatScriptTest extends TestCase
 {
     use DatabaseTransactions;
 
-    private const KEY = '473324014e6663e24047be5194677fb4fe243332';
+    private const KEY = '41e10865189442772e1c2a30ea2928c32b38e204';
 
     /** @test */
     public function landing_page_includes_smartsupp_script()

@@ -27,7 +27,7 @@
 <!-- Smartsupp Live Chat script -->
 <script type="text/javascript">
 var _smartsupp = _smartsupp || {};
-_smartsupp.key = '473324014e6663e24047be5194677fb4fe243332';
+_smartsupp.key = '41e10865189442772e1c2a30ea2928c32b38e204';
 window.smartsupp||(function(d) {
   var s,c,o=smartsupp=function(){ o._.push(arguments)};o._=[];
   s=d.getElementsByTagName('script')[0];c=d.createElement('script');
