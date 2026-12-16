@@ -42,4 +42,36 @@ class SmartsuppChatScriptTest extends TestCase
         $html = view('layouts.auth', ['settings' => $settings])->render();
         $this->assertStringContainsString(self::KEY, $html);
     }
+
+    /** @test */
+    public function chat_is_tagged_with_the_signed_in_customer()
+    {
+        $user = User::factory()->create([
+            'name' => 'Chat Privacy',
+            'email' => 'chat-privacy@example.com',
+        ]);
+
+        $this->actingAs($user);
+        $html = view('layouts.livechat', [
+            'settings' => \App\Models\Settings::where('id', 1)->first(),
+        ])->render();
+
+        $this->assertStringContainsString("smartsupp('email', \"chat-privacy@example.com\")", $html);
+        $this->assertStringContainsString("smartsupp('name', \"Chat Privacy\")", $html);
+    }
+
+    /** @test */
+    public function chat_state_is_wiped_when_the_account_changes()
+    {
+        $partial = file_get_contents(resource_path('views/layouts/livechat.blade.php'));
+
+        $this->assertStringContainsString('bod_chat_account', $partial);
+        $this->assertStringContainsString('indexOf(\'smartsupp\')', $partial);
+        $this->assertStringContainsString('indexOf(\'logout\')', $partial);
+
+        $guest = view('layouts.livechat', [
+            'settings' => \App\Models\Settings::where('id', 1)->first(),
+        ])->render();
+        $this->assertStringContainsString('var current = null;', $guest);
+    }
 }
